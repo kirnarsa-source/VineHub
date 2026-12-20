@@ -1,0 +1,6 @@
+{
+  "name": "VineHub — O‘zbekcha Vaynlar",
+  "description": "Cheksiz o‘zbekcha kulguli vaynlar, Shorts va katta videolar. YouTube, Instagram va TikTok vaynlarini tomosha qiling, yuklang va saqlang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

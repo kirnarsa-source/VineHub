@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#131419"/>
+  <path d="M126 154L228 368L274 282L198 154H126Z" fill="url(#vh_a)"/>
+  <path d="M228 368L318 154H390L264 388L228 368Z" fill="url(#vh_b)"/>
+  <path d="M294 214C294 201 308 193 319 200L392 246C403 253 403 269 392 276L319 322C308 329 294 321 294 308V214Z" fill="#FF6B42" fill-opacity="0.92"/>
+  <defs>
+    <linearGradient id="vh_a" x1="126" y1="154" x2="274" y2="368" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF4D2D"/>
+      <stop offset="1" stop-color="#E0321B"/>
+    </linearGradient>
+    <linearGradient id="vh_b" x1="390" y1="154" x2="228" y2="388" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF864E"/>
+      <stop offset="1" stop-color="#FF4D2D"/>
+    </linearGradient>
+  </defs>
+</svg>

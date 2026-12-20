@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --vh-canvas: #09090b;
+    --vh-surface: #121216;
+    --vh-surface-elevated: #18181d;
+    --vh-border: rgba(255, 255, 255, 0.08);
+    --vh-border-strong: rgba(255, 255, 255, 0.14);
+    --vh-accent: #ff4d2d;
+    --vh-accent-hover: #ff6245;
+  }
+
+  html {
+    background-color: var(--vh-canvas);
+    color: #f4f4f5;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Smooth horizontal carousels & Shorts vertical snap feed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.shorts-snap {
+  scroll-snap-type: y mandatory;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.shorts-item {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.text-balance {
+  text-wrap: balance;
+}

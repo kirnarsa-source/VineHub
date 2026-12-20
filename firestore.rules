@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isSafeUrlOrEmpty(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val.size() == 0 || val.matches('^https?://.+') || val.matches('^/src/assets/.+'));
+    }
+
+    // === Validation Blueprints ===
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 80)
+        && isSafeUrlOrEmpty(data.photoUrl, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedVideo(data, userId, videoId) {
+      return data.keys().hasAll([
+          'userId', 'videoId', 'title', 'author', 'platform', 'format',
+          'externalId', 'sourceUrl', 'thumbnailUrl', 'duration', 'views', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'videoId', 'title', 'author', 'platform', 'format',
+          'externalId', 'sourceUrl', 'thumbnailUrl', 'duration', 'views', 'createdAt'
+        ])
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.videoId == videoId
+        && isValidId(data.userId)
+        && isValidId(data.videoId)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.author, 0, 80)
+        && data.platform in ['youtube', 'instagram', 'tiktok', 'direct', 'local']
+        && data.format in ['shorts', 'long']
+        && isValidString(data.externalId, 0, 120)
+        && isSafeUrlOrEmpty(data.sourceUrl, 500)
+        && isSafeUrlOrEmpty(data.thumbnailUrl, 500)
+        && isValidString(data.duration, 0, 20)
+        && isValidString(data.views, 0, 40)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVideoSubmission(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerName', 'title', 'description', 'platform', 'format',
+          'category', 'externalId', 'sourceUrl', 'thumbnailUrl', 'duration',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'title', 'description', 'platform', 'format',
+          'category', 'externalId', 'sourceUrl', 'thumbnailUrl', 'duration',
+          'likesCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidString(data.ownerName, 1, 80)
+        && isValidString(data.title, 2, 140)
+        && isValidString(data.description, 0, 500)
+        && data.platform in ['youtube', 'instagram', 'tiktok', 'direct']
+        && data.format in ['shorts', 'long']
+        && isValidString(data.category, 2, 40)
+        && isValidString(data.externalId, 0, 120)
+        && isSafeUrlOrEmpty(data.sourceUrl, 500)
+        && data.sourceUrl.size() >= 5
+        && isSafeUrlOrEmpty(data.thumbnailUrl, 500)
+        && isValidString(data.duration, 0, 20)
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoLike(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVideoComment(data) {
+      return data.keys().hasAll(['userId', 'authorName', 'authorPhoto', 'text', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'authorName', 'authorPhoto', 'text', 'createdAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidString(data.authorName, 1, 80)
+        && isSafeUrlOrEmpty(data.authorPhoto, 500)
+        && isValidString(data.text, 1, 400)
+        && data.createdAt is timestamp;
+    }
+
+    // === Owner-Only User Profiles & Saved Videos ===
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      match /saved/{videoId} {
+        allow get: if isValidId(userId) && isValidId(videoId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(videoId)
+          && isOwner(userId)
+          && isValidSavedVideo(incoming(), userId, videoId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(videoId) && isOwner(userId);
+      }
+    }
+
+    // === Public Community Videos ===
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isVerified()
+        && isValidId(videoId)
+        && isValidVideoSubmission(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(videoId)
+        && isValidVideoSubmission(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Owner edit action
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'updatedAt']))
+          ||
+          // Atomic like increment action
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && !exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)))
+          ||
+          // Atomic like decrement action
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount - 1
+            && exists(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/videos/$(videoId)/likes/$(request.auth.uid)))
+        );
+      allow delete: if isVerified()
+        && isValidId(videoId)
+        && existing().ownerId == request.auth.uid;
+
+      match /likes/{userId} {
+        allow get: if isValidId(videoId) && isValidId(userId);
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(videoId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidVideoLike(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount
+             == get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount + 1;
+        allow update: if false;
+        allow delete: if isVerified()
+          && isValidId(videoId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/videos/$(videoId))
+          && getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount
+             == get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount - 1;
+      }
+
+      match /comments/{commentId} {
+        allow get: if isValidId(videoId) && isValidId(commentId);
+        allow list: if true;
+        allow create: if isVerified()
+          && isValidId(videoId)
+          && isValidId(commentId)
+          && isValidVideoComment(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/videos/$(videoId));
+        allow update: if false;
+        allow delete: if isVerified()
+          && isValidId(videoId)
+          && isValidId(commentId)
+          && existing().userId == request.auth.uid;
+      }
+    }
+
+    // === Comments on Curated / Live YouTube, Instagram & TikTok Videos ===
+    match /catalogComments/{videoId}/comments/{commentId} {
+      allow get: if isValidId(videoId) && isValidId(commentId);
+      allow list: if true;
+      allow create: if isVerified()
+        && isValidId(videoId)
+        && isValidId(commentId)
+        && isValidVideoComment(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidId(videoId)
+        && isValidId(commentId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
